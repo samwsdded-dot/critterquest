@@ -426,7 +426,7 @@
       var pd = util.dist(this.x, this.z, player.x, player.z);
       if (pd < 16) {
         this.growlTimer = 1.6 + this.rnd() * 2.4;
-        this.events.push({ type: "growl", near: util.clamp(1 - pd / 16, 0, 1) });
+        this.events.push({ type: "growl", near: util.clamp(1 - pd / 16, 0, 1), x: this.x, z: this.z });
       } else {
         this.growlTimer = 2.5;
       }

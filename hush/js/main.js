@@ -59,6 +59,8 @@
     onBegin: function () {
       audio.init();
       audio.setEnabled(game.soundOn);
+      // Decodes in the background; until it lands, the synth layer covers.
+      audio.loadPack(Hush.sounds);
       try {
         game.newRun();
       } catch (e) {

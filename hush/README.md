@@ -67,6 +67,32 @@ stands outside. Tight spots (under the bed, in the tub) drain breath faster.
 **Lures.** The piano and the grandfather clock make a great deal of noise
 somewhere you are not. Used deliberately, that is a tool.
 
+## Sound
+
+Audio runs in two layers, and the second one is optional.
+
+The **synth layer** needs no files: footsteps are filtered noise bursts, the
+heartbeat is a pitch-dropping sine, the drone is three detuned saws behind a
+lowpass that opens as the tension rises.
+
+The **sound pack** in `audio/` is a set of generated recordings — a looping
+dread bed, four footstep surfaces, a door creak and a slam, two growls (near and
+far), a stinger, a death sting, drawer rummaging, the power surge, and the piano
+cluster. When a file has loaded it takes over for that one sound. Anything the
+pack does not cover — the heartbeat, the held breath, the gasp, the clock chime,
+the whispers — stays synthesised, because those are driven continuously by game
+state rather than simply triggered.
+
+Every file is independent and every one is optional. A missing file, a blocked
+request, or a page opened over `file://` all fall back to the oscillators rather
+than to silence — which is also what you hear for the first second of a run,
+before the pack has finished decoding. **Sound effects therefore need the page to
+be served over http**; `file://` gets the synth layer only.
+
+Growls, doors and the piano are placed in stereo against the camera's current
+heading, so a door going in on your left sounds like it is on your left, and
+stays correct after you turn the camera with Q or E.
+
 ## Running it
 
 It is a static site with no build step and no network calls:
@@ -76,12 +102,13 @@ python3 -m http.server 8000     # or any static file server
 # then open http://localhost:8000/hush/
 ```
 
-Opening `index.html` straight off the filesystem also works in most browsers.
-To publish (itch.io and similar), zip the contents of this folder with
-`index.html` at the top level.
+Opening `index.html` straight off the filesystem renders and plays fine, but
+`file://` blocks the sound pack from loading, so you get the synth layer only —
+use a server if you want the recordings. To publish (itch.io and similar), zip
+the contents of this folder with `index.html` at the top level.
 
-Requires WebGL and JavaScript. Sound is synthesised at runtime, so the first
-click is what starts the audio context — browsers require a gesture.
+Requires WebGL and JavaScript. The first click is what starts the audio context,
+because browsers require a gesture before audio may play.
 
 ## How it is built
 
@@ -89,20 +116,22 @@ Vanilla JavaScript, one global namespace (`Hush`), classic script tags in a
 fixed load order — the same shape as the rest of this repository. The only
 dependency is Three.js, vendored in `vendor/`.
 
-There are **no asset files at all**: every texture is painted into a canvas at
-boot, every prop is assembled from boxes, and every sound is synthesised from
-oscillators and one noise buffer.
+Every texture is painted into a canvas at boot and every prop is assembled from
+boxes, so the only binary assets in the project are the fourteen sound files in
+`audio/` — and the game runs without those too (see **Sound** above).
 
 ```
 index.html
 css/style.css          all interface styling
 vendor/three.min.js    Three.js r160 (MIT — see THREE-LICENSE.txt)
+audio/                 14 generated sound files, all optional
 js/
   config.js            every tunable number
   util.js              maths, seeded RNG, rectangles
-  audio.js             procedural sound
+  audio.js             the synth layer and the sample layer over it
   data/house.js        the floorplan: rooms, walls, doors, lamps, furniture
   data/story.js        notes, objectives, endings, whispers
+  data/sounds.js       the sound pack manifest
   ui/ui.js             all DOM
   engine/textures.js   canvas-painted materials
   engine/nav.js        occupancy grid + A*, and exact sightline raycasts

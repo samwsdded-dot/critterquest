@@ -1,9 +1,16 @@
-/* HUSH — procedural audio.
+/* HUSH — audio.
  *
- * There are no sound files. Everything is synthesised from oscillators and one
- * shared noise buffer: footsteps are filtered noise bursts, the heartbeat is a
- * pitch-dropping sine, the drone is three detuned saws behind a lowpass that
- * opens as the tension rises.
+ * Two layers, and the second is optional.
+ *
+ * The synth layer needs no files at all: footsteps are filtered noise bursts,
+ * the heartbeat is a pitch-dropping sine, the drone is three detuned saws
+ * behind a lowpass that opens as the tension rises. It is what you hear before
+ * the sound pack has decoded, and what you keep hearing if it never arrives.
+ *
+ * The sample layer is the recorded pack in audio/. When a buffer is loaded it
+ * takes over for that one sound; anything the pack does not cover — the
+ * heartbeat, the held breath, the gasp, the chimes — stays synthesised, because
+ * those are driven continuously by game state rather than triggered.
  *
  * The context is created lazily on the first click, because browsers require a
  * user gesture before audio may start.
@@ -23,6 +30,10 @@
   // Continuous voices.
   var drone = null;
   var breathNode = null;
+
+  // Sample layer.
+  var buffers = {};
+  var bed = null; // the looping ambience, once its buffer exists
 
   var heartTimer = 0;
   var heartRate = 1.4; // seconds between beats
@@ -164,6 +175,73 @@
   }
 
   // --------------------------------------------------------------------------
+  // Sample playback
+  // --------------------------------------------------------------------------
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  // Fire a one-shot from the pack. Returns false when that sound is not
+  // loaded, which is the caller's cue to synthesise it instead.
+  function play(name, opts) {
+    if (!ready || !buffers[name]) return false;
+    opts = opts || {};
+    var src = ctx.createBufferSource();
+    src.buffer = buffers[name];
+    src.playbackRate.value = opts.rate || 1;
+
+    var g = ctx.createGain();
+    g.gain.value = opts.gain === undefined ? 1 : opts.gain;
+    src.connect(g);
+
+    var tail = g;
+    if (opts.pan !== undefined && ctx.createStereoPanner) {
+      var p = ctx.createStereoPanner();
+      p.pan.value = clamp(opts.pan, -1, 1);
+      g.connect(p);
+      tail = p;
+    }
+    if (opts.filter) {
+      var f = ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = opts.filter;
+      tail.connect(f);
+      tail = f;
+    }
+    tail.connect(master);
+    src.start(now());
+    return true;
+  }
+
+  // The ambience runs as one endless loop; tension moves its level and how
+  // much of its top end gets through.
+  function startBed() {
+    if (!ready || bed || !buffers.amb) return;
+    var src = ctx.createBufferSource();
+    src.buffer = buffers.amb;
+    src.loop = true;
+    var filt = ctx.createBiquadFilter();
+    filt.type = "lowpass";
+    filt.frequency.value = 500;
+    filt.Q.value = 0.6;
+    var g = ctx.createGain();
+    g.gain.value = 0.0001;
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(master);
+    src.start(now(), Math.random() * buffers.amb.duration);
+    bed = { src: src, gain: g, filter: filt };
+    api.setTension(tension);
+  }
+
+  function decode(arrayBuffer) {
+    return new Promise(function (resolve, reject) {
+      var maybe = ctx.decodeAudioData(arrayBuffer, resolve, reject);
+      if (maybe && maybe.then) maybe.then(resolve, reject);
+    });
+  }
+
+  // --------------------------------------------------------------------------
   // Public sounds
   // --------------------------------------------------------------------------
   var api = {
@@ -171,6 +249,40 @@
       var ok = init();
       resume();
       return ok;
+    },
+
+    // Fetch and decode the pack. Each sound is independent: one that fails to
+    // load simply keeps its synthesised version, so a missing file, a blocked
+    // request or a file:// page all degrade to the oscillators rather than to
+    // silence. Resolves with the number of buffers that made it.
+    loadPack: function (map) {
+      if (!ready || !map || !window.fetch) return Promise.resolve(0);
+      var names = Object.keys(map);
+      var loaded = 0;
+      return Promise.all(
+        names.map(function (name) {
+          return fetch(map[name])
+            .then(function (r) {
+              if (!r.ok) throw new Error("HTTP " + r.status);
+              return r.arrayBuffer();
+            })
+            .then(decode)
+            .then(function (buf) {
+              buffers[name] = buf;
+              loaded++;
+            })
+            .catch(function () {
+              /* this one stays synthesised */
+            });
+        })
+      ).then(function () {
+        startBed();
+        return loaded;
+      });
+    },
+
+    hasPack: function () {
+      return !!bed;
     },
 
     setEnabled: function (v) {
@@ -190,10 +302,18 @@
     // `tension` 0..1 drives the drone and the heartbeat rate.
     setTension: function (t) {
       tension = t;
-      if (!ready) return;
-      drone.gain.gain.setTargetAtTime(0.05 + t * 0.16, now(), 0.6);
-      drone.filter.frequency.setTargetAtTime(140 + t * 620, now(), 0.8);
       heartRate = 1.5 - t * 0.95;
+      if (!ready) return;
+      if (bed) {
+        bed.gain.gain.setTargetAtTime(0.22 + t * 0.4, now(), 0.7);
+        bed.filter.frequency.setTargetAtTime(420 + t * 5600, now(), 0.9);
+        // The synth drone stays underneath as a sub layer the recording lacks.
+        drone.gain.gain.setTargetAtTime(0.02 + t * 0.05, now(), 0.6);
+        drone.filter.frequency.setTargetAtTime(90 + t * 130, now(), 0.8);
+      } else {
+        drone.gain.gain.setTargetAtTime(0.05 + t * 0.16, now(), 0.6);
+        drone.filter.frequency.setTargetAtTime(140 + t * 620, now(), 0.8);
+      }
     },
 
     // Called every frame; schedules the heartbeat without a timer.
@@ -211,6 +331,17 @@
     },
 
     footstep: function (surface, effort) {
+      // The runner is thin, and it is laid over the same boards as the hall.
+      var sample = { wood: "step_wood", tile: "step_tile", stone: "step_stone", carpet: "step_carpet", runner: "step_carpet" }[surface];
+      if (
+        play(sample || "step_wood", {
+          gain: 0.3 + effort * 0.75,
+          rate: 0.88 + Math.random() * 0.26 - effort * 0.06
+        })
+      ) {
+        if (effort > 0.7) tone({ type: "sine", freq: 92, to: 55, gain: 0.05, dur: 0.1 });
+        return;
+      }
       var freqs = { wood: 480, tile: 1500, carpet: 300, runner: 320, stone: 900 };
       var f = freqs[surface] || 600;
       noiseBurst({
@@ -224,7 +355,14 @@
       if (effort > 0.7) tone({ type: "sine", freq: 92, to: 55, gain: 0.05, dur: 0.1 });
     },
 
-    door: function (kind) {
+    door: function (kind, pan) {
+      if (kind === "slam") {
+        if (play("door_slam", { gain: 1, rate: 0.92 + Math.random() * 0.1, pan: pan })) return;
+      } else if (kind === "close") {
+        if (play("door_slam", { gain: 0.3, rate: 1.22 + Math.random() * 0.1, filter: 2600, pan: pan })) return;
+      } else if (kind === "open") {
+        if (play("door_creak", { gain: 0.75, rate: 0.94 + Math.random() * 0.16, pan: pan })) return;
+      }
       if (kind === "slam") {
         noiseBurst({ freq: 260, sweep: 70, q: 0.7, gain: 0.4, dur: 0.28, filterType: "lowpass" });
         tone({ type: "sine", freq: 120, to: 40, gain: 0.28, dur: 0.4 });
@@ -238,6 +376,7 @@
     },
 
     search: function () {
+      if (play("search", { gain: 0.5, rate: 0.9 + Math.random() * 0.28 })) return;
       noiseBurst({ freq: 1700, sweep: 700, q: 2.2, gain: 0.075, dur: 0.19, rate: 1.4 });
     },
 
@@ -252,6 +391,7 @@
     },
 
     power: function () {
+      if (play("power", { gain: 0.95 })) return;
       noiseBurst({ freq: 60, sweep: 4200, q: 0.4, gain: 0.3, dur: 1.4, attack: 0.3, filterType: "lowpass" });
       tone({ type: "sawtooth", freq: 49, to: 98, gain: 0.16, dur: 1.8, filter: 500 });
       window.setTimeout(function () {
@@ -260,6 +400,7 @@
     },
 
     stinger: function () {
+      if (play("stinger", { gain: 0.85 })) return;
       [233, 247, 370].forEach(function (f, i) {
         tone({ type: "sawtooth", freq: f, to: f * 0.55, gain: 0.13 - i * 0.02, dur: 1.1, filter: 1800, attack: 0.006 });
       });
@@ -267,8 +408,19 @@
     },
 
     // Proximity growl. `near` is 0..1.
-    growl: function (near) {
+    growl: function (near, pan) {
       if (!ready || near <= 0.02) return;
+      var close = near > 0.45;
+      if (
+        play(close ? "growl_near" : "growl_far", {
+          gain: close ? 0.35 + near * 0.6 : 0.14 + near * 0.4,
+          rate: 0.82 + Math.random() * 0.2,
+          filter: close ? 12000 : 900 + near * 1800,
+          pan: pan
+        })
+      ) {
+        return;
+      }
       noiseBurst({
         freq: 110 + near * 60,
         sweep: 70,
@@ -282,6 +434,7 @@
     },
 
     scream: function () {
+      if (play("scream", { gain: 1 })) return;
       [520, 660, 780, 990].forEach(function (f, i) {
         tone({ type: "sawtooth", freq: f, to: f * 0.4, gain: 0.11 - i * 0.015, dur: 1.6, filter: 3000, attack: 0.02 });
       });
@@ -332,7 +485,8 @@
       }, 500);
     },
 
-    piano: function () {
+    piano: function (pan) {
+      if (play("piano", { gain: 0.9, rate: 0.97 + Math.random() * 0.06, pan: pan })) return;
       // A dissonant cluster, struck hard. Deliberately unpleasant.
       [138.6, 146.8, 207.7, 233.1].forEach(function (f, i) {
         window.setTimeout(function () {

@@ -273,6 +273,14 @@
   };
 
   // Fade any wall standing between the camera and the space around the player.
+  // Where a world point sits across the screen, for stereo placement. The
+  // camera can be turned, so this follows its current heading rather than +X.
+  Game.prototype.panAt = function (x, z) {
+    var dx = x - this.camLook.x;
+    var dz = z - this.camLook.z;
+    return util.clamp((dx * Math.cos(this.camYaw) - dz * Math.sin(this.camYaw)) / 9, -1, 1);
+  };
+
   Game.prototype.updateWallFade = function (dt) {
     var cx = this.camera.position.x;
     var cz = this.camera.position.z;
@@ -580,12 +588,12 @@
       this.setDoorOpen(door, false);
       door.manualClosed = true;
       st.doorsClosed++;
-      audio.door("close");
+      audio.door("close", this.panAt(door.center.x, door.center.z));
       this.noise(door.center.x, door.center.z, 3.2);
       ui.log("You ease it shut. Every second counts later.");
     } else {
       if (!door.open) {
-        audio.door("open");
+        audio.door("open", this.panAt(door.center.x, door.center.z));
         this.noise(door.center.x, door.center.z, cfg.NOISE_DOOR * 0.6);
       }
       this.setDoorOpen(door, true);
@@ -638,13 +646,13 @@
       { label: "Close the lid and step away" }
     ], function (opt) {
       if (opt.label.indexOf("down on the keys") >= 0) {
-        audio.piano();
+        audio.piano(self.panAt(hs.x, hs.z));
         self.noise(hs.x, hs.z, 40, 60);
         self.monster.wake();
         ui.log("The chord goes through the house like a hand through water.", "bad");
         ui.log("Whatever it was doing, it is doing this now.", "bad");
       } else if (opt.label.indexOf("one key") >= 0) {
-        audio.piano();
+        audio.piano(self.panAt(hs.x, hs.z));
         self.noise(hs.x, hs.z, 9, 12);
         ui.log("One note. It hangs there far longer than it should.");
       } else {
@@ -808,7 +816,7 @@
         if (d.open || d.locked || d.manualClosed) continue;
         if (util.dist2(player.x, player.z, d.center.x, d.center.z) < 1.32) {
           this.setDoorOpen(d, true);
-          audio.door("open");
+          audio.door("open", this.panAt(d.center.x, d.center.z));
           this.noise(d.center.x, d.center.z, cfg.NOISE_DOOR * 0.5);
         }
       }
@@ -962,13 +970,13 @@
           this.endRun("caught");
           break;
         case "growl":
-          audio.growl(e.near);
+          audio.growl(e.near, this.panAt(e.x, e.z));
           break;
         case "shoulderDoor":
           audio.door("locked");
           break;
         case "forcedDoor":
-          audio.door("slam");
+          audio.door("slam", this.panAt(e.x, e.z));
           this.shake = Math.max(this.shake, 0.35);
           if (util.dist(this.player.x, this.player.z, e.x, e.z) < 22) ui.log("A door goes in somewhere behind you.", "bad");
           break;
