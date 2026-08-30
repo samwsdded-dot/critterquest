@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050406" />
+  <meta name="description" content="HUSH — a choice-driven 3D horror game. Click where to go, what to search, and what to hide inside." />
+  <title>HUSH — a night in Ashgrove House</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23050406'/><circle cx='6' cy='7' r='1.2' fill='%23ff5a2a'/><circle cx='10' cy='7' r='1.2' fill='%23ff5a2a'/></svg>" />
+</head>
+<body>
+  <div id="game">
+    <canvas id="view"></canvas>
+    <div id="boot-splash">HUSH</div>
+  </div>
+
+  <div id="no-webgl" class="hidden">
+    <div>
+      <h2>This needs WebGL</h2>
+      <p>This browser could not open a 3D context. Try another browser, or check
+         that hardware acceleration is enabled.</p>
+    </div>
+  </div>
+
+  <noscript>
+    <p style="color:#d8d2c6;font-family:Georgia,serif;padding:24px">
+      HUSH needs JavaScript and WebGL to run.
+    </p>
+  </noscript>
+
+  <!-- Load order matters: data and helpers first, then engine, then boot. -->
+  <script src="vendor/three.min.js"></script>
+
+  <script src="js/config.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/audio.js"></script>
+
+  <script src="js/data/house.js"></script>
+  <script src="js/data/story.js"></script>
+  <script src="js/data/sounds.js"></script>
+
+  <script src="js/ui/ui.js"></script>
+
+  <script src="js/engine/textures.js"></script>
+  <script src="js/engine/nav.js"></script>
+  <script src="js/engine/build.js"></script>
+  <script src="js/engine/player.js"></script>
+  <script src="js/engine/monster.js"></script>
+  <script src="js/engine/interact.js"></script>
+  <script src="js/engine/game.js"></script>
+
+  <script src="js/main.js"></script>
+</body>
+</html>
