@@ -12,7 +12,15 @@
 <body>
   <div id="game">
     <canvas id="view"></canvas>
-    <div id="boot-splash" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#8b8478;font-family:Georgia,serif;letter-spacing:.3em">HUSH</div>
+    <div id="boot-splash">HUSH</div>
+  </div>
+
+  <div id="no-webgl" class="hidden">
+    <div>
+      <h2>This needs WebGL</h2>
+      <p>This browser could not open a 3D context. Try another browser, or check
+         that hardware acceleration is enabled.</p>
+    </div>
   </div>
 
   <noscript>

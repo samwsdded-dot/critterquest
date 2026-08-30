@@ -19,6 +19,14 @@
   // Handy from the console, and used by the smoke test.
   window.__game = game;
 
+  // Shown instead of the game when the 3D context cannot be created at all.
+  function failed(err) {
+    if (window.console && console.error) console.error(err);
+    game.running = false;
+    var panel = document.getElementById("no-webgl");
+    if (panel) panel.classList.remove("hidden");
+  }
+
   // --------------------------------------------------------------------------
   // Settings
   // --------------------------------------------------------------------------
@@ -51,8 +59,14 @@
     onBegin: function () {
       audio.init();
       audio.setEnabled(game.soundOn);
+      try {
+        game.newRun();
+      } catch (e) {
+        // No WebGL context, or the 3D library never arrived.
+        failed(e);
+        return;
+      }
       started = true;
-      game.newRun();
     },
     onQuality: function (q) {
       game.quality = q;

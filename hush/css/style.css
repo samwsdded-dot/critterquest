@@ -54,6 +54,18 @@ body {
   display: none !important;
 }
 
+#boot-splash {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  color: var(--ink-dim);
+}
+
 /* ---------------------------------------------------------------- overlays */
 #vignette {
   position: absolute;
@@ -756,4 +768,35 @@ body {
   #hud { padding: 12px; }
   #mode-pill { display: none; }
   .meter-track { width: 92px; }
+}
+
+/* ------------------------------------------------------------- no WebGL */
+#no-webgl {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #050406;
+  text-align: center;
+}
+
+#no-webgl h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  color: var(--blood);
+  margin: 0 0 14px;
+}
+
+#no-webgl p {
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-dim);
+  max-width: 42ch;
+  margin: 0 auto;
 }
